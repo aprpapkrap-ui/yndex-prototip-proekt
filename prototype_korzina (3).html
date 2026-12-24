@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Корзина — учебный прототип</title>
+<style>
+  :root{ --red:#e6392b; --beige:#f2ede3; --ink:#26221c; }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:'Segoe UI',Arial,sans-serif; background:#efe9dd; color:var(--ink); padding-bottom:90px;}
+  header{background:var(--red); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;}
+  header .logo{font-size:22px; font-weight:800;}
+  header .meta{font-size:13px; opacity:.95;}
+  main{max-width:1080px; margin:16px auto; padding:0 14px; display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+  @media(max-width:900px){ main{grid-template-columns:1fr;} }
+  .card{background:#fff; border-radius:14px; padding:14px; box-shadow:0 1px 4px rgba(0,0,0,.08);}
+  h2{font-size:17px; margin-bottom:10px;}
+  /* ---------- КАРТА ---------- */
+  #mapWrap{width:100%; overflow:auto; border:1px solid #e2dbcb; border-radius:12px; background:#f2ede3;}
+  #map{position:relative; width:660px; height:400px; margin:0 auto; background:#f2ede3; zoom:1;}
+  .zoomBar{display:flex; align-items:center; gap:6px; margin-bottom:8px;}
+  .zoomBar button{border:1px solid #d9d2c2; background:#faf7f0; border-radius:8px; padding:5px 11px; font-size:13px; font-weight:700; cursor:pointer; color:#5a5240;}
+  .zoomBar button:hover{background:#f1ebdd;}
+  .zoomBar .zv{font-size:12px; font-weight:800; min-width:44px; text-align:center; color:#5a5240;}
+  .zoomBar .hint{font-size:11px; color:#8a8172; margin-left:6px;}
+  #mapSvg{position:absolute; inset:0; z-index:1;}
+  .park{position:absolute; z-index:1; background:#dcebcf; border-radius:14px; display:flex; align-items:flex-start; justify-content:center; padding-top:6px;}
+  .park span{font-size:11px; color:#5b7a4a;}
+  .stl{position:absolute; z-index:2; transform:translate(-50%,-50%); background:#fff; border:1px solid #cfc7b4; border-radius:10px; padding:2px 8px; font-size:9px; color:#6b6353; white-space:nowrap; box-shadow:0 1px 2px rgba(0,0,0,.1);}
+  .house{position:absolute; z-index:4; transform:translate(-50%,-50%); width:30px; height:24px; background:#fbf7ee; border:1.5px solid #b8ad97; border-radius:5px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#5a5240; cursor:pointer; transition:.15s;}
+  .house.sel{border-color:var(--red); background:#fdeae6; color:var(--red);}
+  .store{position:absolute; z-index:6; transform:translate(-50%,-50%); cursor:pointer; text-align:center;}
+  .store .pin{width:26px; height:26px; margin:0 auto; border-radius:50%; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 2px 5px rgba(0,0,0,.3);}
+  .store .lbl{margin-top:4px; display:inline-block; background:#fff; border:1px solid #cfc7b4; border-radius:9px; padding:2px 8px; font-size:10px; font-weight:800; line-height:1.25; box-shadow:0 1px 3px rgba(0,0,0,.15); white-space:nowrap;}
+  .store .lbl small{display:block; font-weight:600; font-size:8.5px; color:#8a8172;}
+  .store .pin{transition:transform .15s, box-shadow .15s;}
+  .store:hover .pin{transform:scale(1.18);}
+  .house:hover{border-color:var(--red); color:var(--red);}
+  .store.sel .pin{transform:scale(1.3);}
+  .store.sel .lbl small{color:rgba(255,255,255,.85) !important;}
+  #mapInfo{margin-top:10px; font-size:13px; line-height:1.5;}
+  #mapInfo b{color:var(--red);}
+  .mnote{font-size:11px; color:#8a8172; margin-top:6px;}
+  /* ---------- МЕНЮ ---------- */
+  .chips{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+  .chip{border:1px solid #d9d2c2; background:#faf7f0; border-radius:20px; padding:5px 12px; font-size:12px; cursor:pointer;}
+  .chip.on{background:var(--red); border-color:var(--red); color:#fff; font-weight:700;}
+  .storeTag{display:inline-block; font-size:10px; padding:2px 8px; border-radius:10px; color:#fff; margin-bottom:8px;}
+  #menuGrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;}
+  .mi{border:1px solid #ece5d6; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:6px; background:#fff;}
+  .mi .ic{font-size:26px;}
+  .mi .nm{font-size:13px; font-weight:700; line-height:1.2;}
+  .mi .pr{font-size:13px; font-weight:800;}
+  .mi .inCart{font-size:10px; color:#2e7d4f; font-weight:700;}
+  .mi .row{display:flex; justify-content:space-between; align-items:center;}
+  .plus{width:28px; height:28px; border-radius:50%; border:none; background:var(--red); color:#fff; font-size:16px; cursor:pointer; font-weight:700;}
+  /* ---------- КОРЗИНА ---------- */
+  .ci{display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #f0ead9;}
+  .ci .dot{width:10px; height:10px; border-radius:50%; flex:none;}
+  .ci .nm{flex:1; font-size:13px; font-weight:600;}
+  .ci .st{font-size:10px; color:#8a8172;}
+  .cnt{display:flex; align-items:center; gap:6px;}
+  .cnt button{width:24px; height:24px; border-radius:50%; border:1px solid #d9d2c2; background:#fff; cursor:pointer; font-weight:800; color:var(--red);}
+  .promoRow{display:flex; gap:6px; margin-top:10px; align-items:center; flex-wrap:wrap;}
+  .promoRow input{flex:1; min-width:110px; border:1px solid #d9d2c2; border-radius:8px; padding:8px 10px; font-size:13px;}
+  .promoRow .apply{border:none; background:var(--red); color:#fff; border-radius:8px; padding:8px 14px; font-weight:700; cursor:pointer;}
+  .promoRow select{max-width:170px; border:1px solid #d9d2c2; border-radius:8px; padding:8px 6px; font-size:12px; background:#fff; cursor:pointer;}
+  #promoMsg{margin-top:8px; font-size:12px; padding:8px 10px; border-radius:8px; display:none;}
+  #promoMsg.err{display:block; background:#fdeae6; color:#a32413; border:1px solid #f3c4ba;}
+  #promoMsg.ok{display:block; background:#e4f2e6; color:#1e5c33; border:1px solid #b9d8bf;}
+  .prog{height:10px; border-radius:6px; background:#f6ded9; margin-top:12px; overflow:hidden;}
+  .prog i{display:block; height:100%; background:var(--red); border-radius:6px; transition:.3s;}
+  .prog.done i{background:#2e7d4f;}
+  #progText{font-size:11px; margin-top:5px; color:#6b6353;}
+  .tot{display:flex; justify-content:space-between; font-size:13px; padding:4px 0;}
+  .tot.big{font-size:16px; font-weight:800; border-top:2px solid var(--ink); margin-top:6px; padding-top:8px;}
+  .tot .disc{color:#2e7d4f; font-weight:700;}
+  .tot .dlv b{color:var(--red);}
+  .tot.sub{font-size:11px; color:#8a8172; padding-top:0;}
+  .addrRow{display:flex; gap:8px; align-items:center; margin-bottom:10px; padding:9px 10px; background:#faf7f0; border:1px solid #ece5d6; border-radius:10px; flex-wrap:wrap;}
+  .addrRow label{font-size:12px; font-weight:800; color:#5a5240; white-space:nowrap;}
+  .addrRow select{flex:1; min-width:170px; border:1px solid #d9d2c2; border-radius:8px; padding:7px 8px; font-size:12px; background:#fff; cursor:pointer;}
+  .addrRow .hint{font-size:11px; color:#8a8172;}
+  .storeNote{font-size:11px; color:#a3541c; background:#fdf3e3; border:1px solid #efdcb6; border-radius:8px; padding:6px 9px; margin-top:8px; display:none;}
+  /* ---------- SNACKBAR / BOTTOM ---------- */
+  #snack{position:fixed; left:50%; transform:translateX(-50%); bottom:96px; background:#2b2721; color:#fff; border-radius:12px; padding:11px 16px; font-size:13px; display:none; align-items:center; gap:12px; z-index:50; box-shadow:0 4px 14px rgba(0,0,0,.3);}
+  #snack button{border:none; background:none; color:#ffb199; font-weight:800; cursor:pointer; font-size:13px;}
+  #bottom{position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid #e6dfd0; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; z-index:40;}
+  #bottom .sum{font-size:14px;}
+  #bottom .sum b{font-size:17px;}
+  #checkout{background:var(--red); color:#fff; border:none; border-radius:12px; padding:13px 26px; font-size:15px; font-weight:800; cursor:pointer;}
+  footer{max-width:1080px; margin:18px auto 0; padding:0 14px 20px; font-size:11px; color:#8a8172; text-align:center;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Яндекс Еда · Корзина</div>
+  <div class="meta" id="hdrMeta">Красносельский район · выберите магазин и адрес</div>
+</header>
+<main>
+  <!-- ЛЕВАЯ КОЛОНКА: карта + корзина -->
+  <div>
+    <div class="card">
+      <h2>Карта района · доставка зависит от расстояния</h2>
+      <div class="zoomBar">
+        <button onclick="setZoom(-0.15)">−</button>
+        <span class="zv" id="zoomVal">100 %</span>
+        <button onclick="setZoom(0.15)">+</button>
+        <button onclick="fitZoom()">По ширине</button>
+        <span class="hint">колесо мыши над картой — тоже масштаб</span>
+      </div>
+      <div id="mapWrap">
+        <div id="map">
+          <svg id="mapSvg" viewBox="0 0 660 400" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+      <div id="mapInfo">Выберите, куда доставить — в списке «Куда доставить» ниже или кликом по дому на карте. Расстояние и стоимость покажем сразу.</div>
+      <div class="mnote">Условная схема Красносельского района. Тариф: 99 ₽ + 30 ₽ за 1 км. Заказ из нескольких магазинов: +79 ₽ за каждый дополнительный заезд.</div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2>Корзина</h2>
+      <div class="addrRow">
+        <label for="addrSelect">Куда доставить</label>
+        <select id="addrSelect"><option value="">Выберите адрес…</option></select>
+        <span class="hint">или кликните по дому на карте</span>
+      </div>
+      <div id="cartList"></div>
+      <div class="promoRow">
+        <input id="promoInput" placeholder="Введите промокод">
+        <button class="apply" onclick="applyPromo()">Применить</button>
+        <select id="promoSelect">
+          <option value="">Выбрать из списка…</option>
+        </select>
+      </div>
+      <div id="promoMsg"></div>
+      <div class="prog" id="prog"><i></i></div>
+      <div id="progText"></div>
+      <div class="tot"><span>Товары</span><span id="tGoods"></span></div>
+      <div class="tot"><span>Доставка <span id="storeBadge"></span></span><span class="dlv" id="tDlv"></span></div>
+      <div class="tot sub"><span id="dlvDetail"></span></div>
+      <div class="tot"><span>Сервисный сбор</span><span id="tSvc"></span></div>
+      <div class="tot" id="tPromoRow" style="display:none"><span>Промокод <span id="promoName"></span></span><span class="disc" id="tPromo"></span></div>
+      <div class="tot big"><span>Итого</span><span id="tTotal"></span></div>
+      <div class="storeNote" id="storeNote"></div>
+    </div>
+  </div>
+
+  <!-- ПРАВАЯ КОЛОНКА: меню -->
+  <div class="card">
+    <h2>Меню ресторана</h2>
+    <div id="storeTagWrap"></div>
+    <div class="chips" id="chips"></div>
+    <div id="menuGrid"></div>
+  </div>
+</main>
+
+<div id="snack"><span id="snackText"></span><button onclick="undoDelete()">Вернуть</button></div>
+<div id="bottom">
+  <div class="sum">Итого: <b id="bTotal">0 ₽</b><div style="font-size:11px;color:#8a8172" id="bMeta"></div></div>
+  <button id="checkout" onclick="checkout()">Оформить заказ</button>
+</div>
+<footer>Учебный прототип модуля «Корзина» · Тарасюк А.Д., группа 2552</footer>
+
+<script>
+'use strict';
+/* ===== ДАННЫЕ ===== */
+var STORES = {
+  marchello:{name:'Марчелло',  type:'Пиццерия',   color:'#c94f2e', x:110, y:150},
+  produkty: {name:'Продукты 24', type:'Продуктовый', color:'#2e7d4f', x:470, y:120},
+  kruassan: {name:'Круассан',  type:'Пекарня',    color:'#a07414', x:250, y:330}
+};
+var HOUSES = [
+  {street:'ул. Десантников',      num:'8',  x:60,  y:222},
+  {street:'ул. Десантников',      num:'14', x:180, y:222},
+  {street:'ул. Десантников',      num:'22', x:280, y:222},
+  {street:'просп. Стачек',        num:'70', x:560, y:180},
+  {street:'просп. Стачек',        num:'79', x:560, y:300},
+  {street:'ул. Доблести',         num:'5',  x:230, y:277},
+  {street:'ул. Доблести',         num:'12', x:410, y:277},
+  {street:'Брестский бульвар',    num:'5',  x:140, y:320},
+  {street:'Брестский бульвар',    num:'9',  x:140, y:370},
+  {street:'Петергофское шоссе',   num:'11', x:540, y:352}
+];
+var ITEMS = [
+  {id:1, name:'Пицца Пепперони',     price:649, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:3},
+  {id:2, name:'Пицца Четыре сыра',   price:749, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:2},
+  {id:3, name:'Пицца Маргарита',     price:449, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:4},
+  {id:4, name:'Пицца Гавайская',     price:599, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:3},
+  {id:5, name:'Пицца Дьявола',       price:699, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:2},
+  {id:6, name:'Пицца Кальцоне',      price:549, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:3},
+  {id:7, name:'Пицца Ветчина-грибы', price:579, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:3},
+  {id:8, name:'Пицца Цезарь',        price:799, cat:'Пиццы',    store:'marchello', icon:'🍕', stock:2},
+  {id:9, name:'Чесночные хлебцы',    price:199, cat:'Закуски',  store:'marchello', icon:'🥖', stock:4},
+  {id:10,name:'Сырные палочки',      price:249, cat:'Закуски',  store:'marchello', icon:'🧀', stock:4},
+  {id:11,name:'Крылышки BBQ',        price:349, cat:'Закуски',  store:'marchello', icon:'🍗', stock:3},
+  {id:12,name:'Салат Цезарь',        price:329, cat:'Закуски',  store:'marchello', icon:'🥗', stock:4},
+  {id:13,name:'Кола 0,5 л',          price:129, cat:'Напитки',  store:'marchello', icon:'🥤', stock:6},
+  {id:14,name:'Спрайт 0,5 л',        price:119, cat:'Напитки',  store:'marchello', icon:'🥤', stock:5},
+  {id:15,name:'Вода без газа 0,5 л', price:59,  cat:'Напитки',  store:'produkty',  icon:'💧', stock:6},
+  {id:16,name:'Апельсиновый сок',    price:169, cat:'Напитки',  store:'produkty',  icon:'🧃', stock:5},
+  {id:17,name:'Латте',               price:189, cat:'Напитки',  store:'kruassan',  icon:'☕', stock:4},
+  {id:18,name:'Чизкейк',             price:289, cat:'Десерты',  store:'kruassan',  icon:'🍰', stock:3},
+  {id:19,name:'Тирамису',            price:329, cat:'Десерты',  store:'kruassan',  icon:'🍮', stock:3},
+  {id:20,name:'Пончик',              price:99,  cat:'Десерты',  store:'kruassan',  icon:'🍩', stock:4},
+  {id:21,name:'Хлеб белый',           price:45,  cat:'Бакалея',  store:'produkty', icon:'🍞', stock:5},
+  {id:22,name:'Молоко 2,5 %',         price:89,  cat:'Бакалея',  store:'produkty', icon:'🥛', stock:6},
+  {id:23,name:'Яйца С1, 10 шт',       price:119, cat:'Бакалея',  store:'produkty', icon:'🥚', stock:4},
+  {id:24,name:'Сыр Гауда',            price:299, cat:'Бакалея',  store:'produkty', icon:'🧀', stock:3},
+  {id:25,name:'Макароны',             price:79,  cat:'Бакалея',  store:'produkty', icon:'🍝', stock:5},
+  {id:26,name:'Гречка',               price:65,  cat:'Бакалея',  store:'produkty', icon:'🥣', stock:5},
+  {id:27,name:'Рис',                  price:99,  cat:'Бакалея',  store:'produkty', icon:'🍚', stock:4},
+  {id:28,name:'Мука пшеничная',       price:59,  cat:'Бакалея',  store:'produkty', icon:'🌾', stock:4},
+  {id:29,name:'Оливки',               price:149, cat:'Бакалея',  store:'produkty', icon:'🫒', stock:3},
+  {id:30,name:'Оливковое масло',      price:299, cat:'Бакалея',  store:'produkty', icon:'🫗', stock:3},
+  {id:31,name:'Сливочное масло',      price:149, cat:'Бакалея',  store:'produkty', icon:'🧈', stock:4},
+  {id:32,name:'Докторская колбаса',   price:259, cat:'Свежее',   store:'produkty', icon:'🥓', stock:3},
+  {id:33,name:'Помидоры черри',       price:199, cat:'Свежее',   store:'produkty', icon:'🍅', stock:4},
+  {id:34,name:'Огурцы',               price:89,  cat:'Свежее',   store:'produkty', icon:'🥒', stock:5},
+  {id:35,name:'Яблоки Гала',          price:149, cat:'Свежее',   store:'produkty', icon:'🍎', stock:5},
+  {id:36,name:'Бананы',               price:89,  cat:'Свежее',   store:'produkty', icon:'🍌', stock:5},
+  {id:37,name:'Йогурт питьевой',      price:69,  cat:'Бакалея',  store:'produkty', icon:'🍶', stock:6},
+  {id:38,name:'Кефир 1 %',            price:79,  cat:'Бакалея',  store:'produkty', icon:'🥛', stock:4},
+  {id:39,name:'Творог 5 %',           price:89,  cat:'Свежее',   store:'produkty', icon:'🥣', stock:3},
+  {id:40,name:'Шоколад',              price:129, cat:'Сладкое',  store:'produkty', icon:'🍫', stock:5},
+  {id:41,name:'Овсяное печенье',      price:89,  cat:'Сладкое',  store:'produkty', icon:'🍪', stock:5},
+  {id:42,name:'Молотый кофе',         price:349, cat:'Напитки',  store:'produkty', icon:'☕', stock:3},
+  {id:43,name:'Чай чёрный',           price:179, cat:'Напитки',  store:'produkty', icon:'🍵', stock:4}
+];
+var PROMOS = {
+  STUDENT10:{type:'pct', val:10,   min:0,    desc:'скидка 10 %'},
+  FIRST100: {type:'fix', val:100,  min:700,  desc:'100 ₽ (от 700 ₽)'},
+  LUNCH300: {type:'fix', val:300,  min:1000, desc:'300 ₽ (от 1 000 ₽)'},
+  WINTER500:{type:'fix', val:500,  min:2000, desc:'500 ₽ (от 2 000 ₽)'},
+  VIP1000:  {type:'fix', val:1000, min:3000, desc:'1 000 ₽ (от 3 000 ₽)'}
+};
+var FREE_FROM = 1750, BASE = 99, PER_KM = 30, EXTRA_STORE = 79, SERVICE = 49;
+
+/* ===== СОСТОЯНИЕ ===== */
+var cart = {1:1, 2:1, 13:1};
+var selStore = 'marchello';
+var addr = null;
+var promo = null;
+var lastDeleted = null;
+var snackTimer = null;
+
+/* ===== КАРТА ===== */
+function drawMap(){
+  var svg = document.getElementById('mapSvg');
+  var L = [];
+  L.push('<line x1="30" y1="210" x2="340" y2="210" stroke="#e0d9c9" stroke-width="8" stroke-linecap="round"/>');
+  L.push('<line x1="560" y1="40" x2="560" y2="380" stroke="#e0d9c9" stroke-width="8" stroke-linecap="round"/>');
+  L.push('<line x1="170" y1="265" x2="470" y2="265" stroke="#e0d9c9" stroke-width="8" stroke-linecap="round"/>');
+  L.push('<line x1="140" y1="250" x2="140" y2="385" stroke="#e0d9c9" stroke-width="8" stroke-linecap="round"/>');
+  L.push('<line x1="360" y1="300" x2="640" y2="375" stroke="#e0d9c9" stroke-width="8" stroke-linecap="round"/>');
+  svg.innerHTML = L.join('');
+
+  var m = document.getElementById('map');
+  var old = m.querySelectorAll('.park,.stl,.house,.store');
+  for (var i=0;i<old.length;i++) old[i].remove();
+
+  var park = document.createElement('div');
+  park.className='park'; park.style.left='20px'; park.style.top='30px';
+  park.style.width='180px'; park.style.height='80px';
+  park.innerHTML='<span>сквер</span>';
+  m.appendChild(park);
+
+  var pills = [
+    ['ул. Десантников', 230, 202],
+    ['просп. Стачек',   500, 50],
+    ['ул. Доблести',    330, 256],
+    ['Брестский бульвар',120, 258],
+    ['Петергофское шоссе',485, 318]
+  ];
+  pills.forEach(function(p){
+    var d=document.createElement('div'); d.className='stl'; d.textContent=p[0];
+    d.style.left=p[1]+'px'; d.style.top=p[2]+'px'; m.appendChild(d);
+  });
+
+  HOUSES.forEach(function(h, i){
+    var d=document.createElement('div'); d.className='house'; d.id='h'+i;
+    d.textContent=h.num; d.title=h.street+', '+h.num;
+    d.style.left=h.x+'px'; d.style.top=h.y+'px';
+    d.onclick=function(){ setAddress(i); };
+    m.appendChild(d);
+  });
+
+  Object.keys(STORES).forEach(function(k){
+    var s=STORES[k];
+    var d=document.createElement('div'); d.className='store'; d.id='st_'+k;
+    d.style.left=s.x+'px'; d.style.top=s.y+'px';
+    d.innerHTML='<div class="pin" style="background:'+s.color+'">'+s.type.charAt(0)+'</div>'+
+                '<div class="lbl">'+s.name+'<small>'+s.type+'</small></div>';
+    d.onclick=function(){ setStore(k); };
+    m.appendChild(d);
+  });
+  refreshSel();
+}
+/* ===== ЗУМ ===== */
+var mz = 1;
+function applyZoom(){
+  document.getElementById('map').style.zoom = mz;
+  document.getElementById('zoomVal').textContent = Math.round(mz*100)+' %';
+}
+function setZoom(dz){ mz = Math.min(2.4, Math.max(0.5, mz+dz)); applyZoom(); }
+function fitZoom(){
+  var w = document.getElementById('mapWrap').clientWidth / 660;
+  mz = Math.min(2.4, Math.max(0.5, w));
+  applyZoom();
+}
+
+function refreshSel(){
+  var hs=document.querySelectorAll('.house');
+  for(var i=0;i<hs.length;i++) hs[i].classList.toggle('sel', addr!==null && hs[i].id==='h'+addr);
+  Object.keys(STORES).forEach(function(k){
+    var el=document.getElementById('st_'+k), s=STORES[k];
+    el.classList.toggle('sel', k===selStore);
+    var pin=el.querySelector('.pin'), lbl=el.querySelector('.lbl');
+    if(k===selStore){
+      pin.style.boxShadow='0 0 0 4px '+s.color+'55';
+      lbl.style.background=s.color; lbl.style.borderColor=s.color; lbl.style.color='#fff';
+    } else {
+      pin.style.boxShadow='';
+      lbl.style.background='#fff'; lbl.style.borderColor='#cfc7b4'; lbl.style.color='';
+    }
+  });
+}
+function drawRoutes(){ /* маршрутные линии убраны по решению: расстояние и цена видны в панели */ }
+
+/* ===== ЛОГИКА ===== */
+function km(a,b){ return Math.hypot(a.x-b.x, a.y-b.y)/180; }
+function involvedStores(){
+  var set={};
+  var ids=Object.keys(cart);
+  if(ids.length===0) return [selStore];
+  ids.forEach(function(id){ set[ITEMS[id-1].store]=1; });
+  return Object.keys(set);
+}
+function setStore(k){
+  selStore=k; promo=null; document.getElementById('promoInput').value='';
+  var pm=document.getElementById('promoMsg'); pm.className=''; pm.textContent='';
+  renderStoreTag(); renderMenu(); refreshSel(); drawRoutes(); recalc();
+}
+function setAddress(i){
+  addr=i; refreshSel(); drawRoutes(); recalc(); renderMapInfo();
+}
+function fmt(n){ return n.toLocaleString('ru-RU')+' \u20BD'; }
+
+function deliveryCalc(subtotal){
+  var stores = involvedStores();
+  var far=0, near=stores[0];
+  stores.forEach(function(k){
+    if(addr!==null){ var d=km(STORES[k],HOUSES[addr]); if(d>far){far=d;} }
+  });
+  var base = BASE + Math.round(PER_KM*far);
+  var n = stores.length;
+  var cost = (subtotal>=FREE_FROM) ? 0 : base + EXTRA_STORE*(n-1);
+  return {cost:cost, base:base, n:n, far:far, stores:stores};
+}
+function recalc(){
+  var subtotal=0, count=0;
+  Object.keys(cart).forEach(function(id){ subtotal+=ITEMS[id-1].price*cart[id]; count+=cart[id]; });
+  var dl = deliveryCalc(subtotal);
+  var disc=0, promoActive=false;
+  if(promo){
+    if(promo.type==='pct'){ disc=Math.round(subtotal*promo.val/100); promoActive=true; }
+    else if(subtotal>=promo.min){ disc=Math.min(promo.val, subtotal); promoActive=true; }
+  }
+  var total = subtotal - disc + (count>0? dl.cost:0) + (count>0? SERVICE:0);
+
+  document.getElementById('tGoods').textContent = fmt(subtotal);
+  var dd=document.getElementById('dlvDetail');
+  if(count===0){ document.getElementById('tDlv').innerHTML='\u2014'; dd.textContent=''; }
+  else if(addr===null){ document.getElementById('tDlv').innerHTML='<span style="color:#8a8172;font-weight:600">укажите адрес</span>';
+    dd.textContent='Выберите, куда доставить \u2014 от этого зависит цена доставки.'; }
+  else if(dl.cost===0){ document.getElementById('tDlv').innerHTML='<b>Бесплатно</b>';
+    dd.textContent=HOUSES[addr].street+', '+HOUSES[addr].num+' \u00B7 заказ от '+fmt(FREE_FROM)+' \u2014 доставка бесплатная'; }
+  else { document.getElementById('tDlv').innerHTML='<b>'+fmt(dl.cost)+'</b>';
+    dd.textContent=HOUSES[addr].street+', '+HOUSES[addr].num+' \u00B7 '+Math.round(dl.far*10)/10+' км \u00B7 тариф 99 \u20BD + 30 \u20BD за км'+(dl.n>1?' + 79 \u20BD за дополнительный заезд':''); }
+  document.getElementById('tSvc').textContent = (count===0)?'\u2014':fmt(SERVICE);
+  var pr=document.getElementById('tPromoRow');
+  if(promo && promoActive && disc>0){ pr.style.display='flex'; document.getElementById('promoName').textContent='('+promo.code+')';
+    document.getElementById('tPromo').textContent='\u2013'+fmt(disc); }
+  else pr.style.display='none';
+  document.getElementById('tTotal').textContent = fmt(Math.max(0,total));
+  document.getElementById('bTotal').textContent = fmt(Math.max(0,total));
+  document.getElementById('bMeta').textContent = (count===0)?'Корзина пуста':(count+' тов. · '+(dl.n>1?dl.n+' магазина':'1 магазин'));
+  document.getElementById('storeBadge').textContent = (count>0 && dl.n>1) ? '(из '+dl.n+' магазинов)' : '';
+
+  var prog=document.getElementById('prog'), pt=document.getElementById('progText');
+  if(count===0){ prog.className='prog'; prog.querySelector('i').style.width='0%'; pt.textContent='Добавьте блюда из меню ресторана'; }
+  else if(subtotal>=FREE_FROM){ prog.className='prog done'; prog.querySelector('i').style.width='100%'; pt.textContent='Доставка бесплатная'; }
+  else { prog.className='prog'; prog.querySelector('i').style.width=Math.min(100,subtotal/FREE_FROM*100)+'%';
+    pt.textContent='Добавьте ещё '+fmt(FREE_FROM-subtotal)+' \u2013 и доставка станет бесплатной'; }
+
+  var sn=document.getElementById('storeNote');
+  if(count>0 && dl.n>1){
+    var names = dl.stores.map(function(k){return '«'+STORES[k].name+'»';}).join(' и ');
+    sn.style.display='block';
+    sn.textContent='Заказ из '+dl.n+' магазинов ('+names+'): заезд в каждый — +'+EXTRA_STORE+' \u20BD к доставке.';
+  } else sn.style.display='none';
+
+  renderCart(); renderMapInfo();
+  syncPromoMsg(promoActive);
+}
+var promoOnPrev = false;
+function syncPromoMsg(active){
+  var pm=document.getElementById('promoMsg');
+  if(!promo){ promoOnPrev=false; return; }
+  if(active && !promoOnPrev){
+    pm.className='ok';
+    pm.textContent='Промокод '+promo.code+' снова действует: сумма заказа достигла '+fmt(promo.min)+' \u2014 скидка '+fmt(discOf());
+  } else if(!active && promoOnPrev){
+    pm.className='err';
+    pm.textContent='Промокод '+promo.code+' сейчас не действует: сумма заказа меньше минимума ('+fmt(promo.min)+'). Добавьте ещё '+fmt(promo.min-subtotalNow())+' \u2014 скидка вернётся автоматически.';
+  }
+  promoOnPrev = active;
+}
+function discOf(){ var s=subtotalNow(); return (promo.type==='pct')?Math.round(s*promo.val/100):Math.min(promo.val,s); }
+function subtotalNow(){ var s=0; Object.keys(cart).forEach(function(id){ s+=ITEMS[id-1].price*cart[id]; }); return s; }
+function renderCart(){
+  var el=document.getElementById('cartList'), out=[];
+  var ids=Object.keys(cart);
+  if(ids.length===0){
+    out.push('<div style="padding:14px 0;font-size:13px;color:#8a8172">Корзина пуста. <a href="#" onclick="event.preventDefault();document.getElementById(\'menuGrid\').scrollIntoView({behavior:\'smooth\'});return false;" style="color:#e6392b;font-weight:700">Добавьте блюда из меню ресторана</a></div>');
+  }
+  ids.forEach(function(id){
+    var it=ITEMS[id-1], s=STORES[it.store];
+    out.push('<div class="ci"><span class="dot" style="background:'+s.color+'" title="'+s.name+'"></span>'+
+      '<span class="nm">'+it.icon+' '+it.name+'<div class="st">'+s.name+'</div></span>'+
+      '<div class="cnt"><button onclick="dec('+it.id+')">\u2212</button><b>'+cart[id]+'</b><button onclick="inc('+it.id+')">+</button></div>'+
+      '<b style="min-width:64px;text-align:right">'+fmt(it.price*cart[id])+'</b>'+
+      '<button class="cnt" style="border:none;background:none;color:#e6392b;font-weight:800;cursor:pointer" onclick="del('+it.id+')">\u2715</button></div>');
+  });
+  el.innerHTML=out.join('');
+}
+function renderMapInfo(){
+  var el=document.getElementById('mapInfo'), meta=document.getElementById('hdrMeta');
+  if(addr===null){ el.innerHTML='Кликните по магазину, затем по дому \u2014 покажем маршрут и стоимость доставки.'; 
+    meta.textContent='Красносельский район · '+STORES[selStore].name+' ('+STORES[selStore].type+')'; return; }
+  var h=HOUSES[addr], stores=involvedStores();
+  var subtotal=0; Object.keys(cart).forEach(function(id){ subtotal+=ITEMS[id-1].price*cart[id]; });
+  var dl=deliveryCalc(subtotal);
+  var time=Math.round(15+dl.far*6);
+  var parts = stores.map(function(k){
+    var d=addr===null?0:km(STORES[k],h);
+    return '<span style="color:'+STORES[k].color+';font-weight:700">\u25CF</span> '+STORES[k].name+' \u2192 '+Math.round(d*10)/10+' км';
+  }).join(' &nbsp; ');
+  el.innerHTML='Адрес: <b>'+h.street+', '+h.num+'</b><br>'+parts+
+    (dl.n>1?'<br><b>2 магазина в заказе</b>: дальнее плечо '+Math.round(dl.far*10)/10+' км + заезд во второй магазин':
+            '<br>Плечо: '+Math.round(dl.far*10)/10+' км')+
+    ' · доставка <b>'+(dl.cost===0?'бесплатно':fmt(dl.cost))+'</b> · '+time+' мин';
+  meta.textContent='Красносельский район · '+h.street+', '+h.num+' · '+time+' мин';
+}
+
+/* ===== МЕНЮ ===== */
+function renderStoreTag(){
+  var s=STORES[selStore];
+  document.getElementById('storeTagWrap').innerHTML='<span class="storeTag" style="background:'+s.color+'">'+s.icon2+' '+s.name+' · '+s.type+'</span> <span style="font-size:11px;color:#8a8172">— активный магазин. Можно собрать заказ из нескольких магазинов — доставка подорожает на '+EXTRA_STORE+' \u20BD за каждый заезд.</span>';
+}
+STORES.marchello.icon2='🍕'; STORES.produkty.icon2='🛒'; STORES.kruassan.icon2='🥐';
+
+function renderMenu(){
+  var cat=curCat, el=document.getElementById('menuGrid'), out=[];
+  ITEMS.forEach(function(it){
+    if(it.store!==selStore) return;
+    if(cat!=='Все' && it.cat!==cat) return;
+    var q=cart[it.id]||0, out_of_stock=(q>=it.stock);
+    out.push('<div class="mi"'+(out_of_stock?' style="opacity:.55"':'')+'><div class="ic">'+it.icon+'</div><div class="nm">'+it.name+'</div>'+
+      '<div class="row"><span class="pr">'+fmt(it.price)+'</span>'+
+      (out_of_stock?'<span style="font-size:10px;font-weight:800;color:#a32413">Нет в наличии</span>'
+                   :'<button class="plus" onclick="inc('+it.id+')">+</button>')+'</div>'+
+      (out_of_stock?'<div class="inCart" style="color:#a32413">Разобрали весь запас ('+it.stock+' шт.)</div>'
+                   :(q>0?'<div class="inCart">В корзине · '+q+' из '+it.stock+'</div>'
+                   :'<div style="font-size:10px;color:#8a8172">в наличии '+it.stock+' шт.</div>'))+'</div>');
+  });
+  if(out.length===0) out.push('<div style="grid-column:1/-1;font-size:12px;color:#8a8172">В этой категории у магазина нет товаров</div>');
+  el.innerHTML=out.join('');
+}
+var curCat='Все';
+function setChip(c){ curCat=c; renderChips(); renderMenu(); }
+function renderChips(){
+  var seen={}, cats=['Все'];
+  ITEMS.forEach(function(it){ if(it.store===selStore && !seen[it.cat]){ seen[it.cat]=1; cats.push(it.cat); } });
+  if(cats.indexOf(curCat)<0) curCat='Все';
+  document.getElementById('chips').innerHTML=cats.map(function(c){
+    return '<span class="chip'+(c===curCat?' on':'')+'" onclick="setChip(\''+c+'\')">'+c+'</span>';
+  }).join('');
+}
+
+/* ===== ДЕЙСТВИЯ ===== */
+function inc(id){
+  var it=ITEMS[id-1], q=cart[id]||0;
+  if(q+1>it.stock){
+    var pm=document.getElementById('promoMsg'); pm.className='err';
+    pm.textContent='\u00AB'+it.name+'\u00BB закончился \u2014 весь запас ('+it.stock+' шт.) уже в корзине. Удалите часть \u2014 товар вернётся в наличие.';
+    return;
+  }
+  cart[id]=q+1; recalc(); renderMenu();
+}
+function dec(id){ if(cart[id]>1) cart[id]--; else delete cart[id]; recalc(); renderMenu(); }
+function del(id){
+  lastDeleted={id:id, q:cart[id]}; delete cart[id];
+  recalc(); renderMenu();
+  document.getElementById('snackText').textContent='«'+ITEMS[id-1].name+'» удалена из корзины';
+  var sn=document.getElementById('snack'); sn.style.display='flex';
+  clearTimeout(snackTimer);
+  snackTimer=setTimeout(function(){ sn.style.display='none'; },5000);
+}
+function undoDelete(){
+  if(!lastDeleted) return;
+  cart[lastDeleted.id]=lastDeleted.q; lastDeleted=null;
+  document.getElementById('snack').style.display='none';
+  recalc(); renderMenu();
+}
+function applyPromo(){
+  var code=(document.getElementById('promoInput').value||'').trim().toUpperCase();
+  var pm=document.getElementById('promoMsg');
+  if(!code){ pm.className='err'; pm.textContent='Введите промокод'; return; }
+  if(code==='SALE2026'){
+    pm.className='err';
+    pm.textContent='Промокод не действует — срок действия истёк 01.12.2026. Попробуйте STUDENT10 — скидка 10 %.';
+    return;
+  }
+  if(!PROMOS[code]){ pm.className='err'; pm.textContent='Такого промокода нет. Выберите код из списка справа.'; return; }
+  var subtotal=0; Object.keys(cart).forEach(function(id){ subtotal+=ITEMS[id-1].price*cart[id]; });
+  promo={}; for(var kk in PROMOS[code]) promo[kk]=PROMOS[code][kk]; promo.code=code;
+  if(subtotal<PROMOS[code].min){
+    promoOnPrev=false; recalc();
+    pm.className='err';
+    pm.textContent='Промокод '+code+' запомнен: действует для заказов от '+fmt(PROMOS[code].min)+'. Добавьте ещё '+fmt(PROMOS[code].min-subtotal)+' \u2014 скидка применится автоматически.';
+    return;
+  }
+  promoOnPrev=true; recalc();
+  pm.className='ok';
+  pm.textContent='Промокод '+code+' применён: '+(promo.type==='pct'?'скидка '+promo.val+' %':fmt(promo.val))+'.';
+}
+function checkout(){
+  var count=0, subtotal=0;
+  Object.keys(cart).forEach(function(id){ count+=cart[id]; subtotal+=ITEMS[id-1].price*cart[id]; });
+  if(count===0){ var pm=document.getElementById('promoMsg'); pm.className='err'; pm.textContent='Корзина пуста — добавьте блюда из меню.'; return; }
+  if(addr===null){ var pm2=document.getElementById('promoMsg'); pm2.className='err'; pm2.textContent='Выберите адрес доставки на карте.'; return; }
+  var dl=deliveryCalc(subtotal);
+  var msg='Заказ оформлен: '+fmt(subtotal)+(dl.n>1?' · '+dl.n+' магазина (заезд в каждый)': '')+' · доставка '+(dl.cost===0?'бесплатно':fmt(dl.cost))+' · '+HOUSES[addr].street+', '+HOUSES[addr].num;
+  var pm3=document.getElementById('promoMsg'); pm3.className='ok'; pm3.textContent=msg;
+}
+
+/* ===== ИНИЦИАЛИЗАЦИЯ ===== */
+(function init(){
+  var asel=document.getElementById('addrSelect');
+  HOUSES.forEach(function(h,i){
+    var o=document.createElement('option'); o.value=String(i); o.textContent=h.street+', '+h.num; asel.appendChild(o);
+  });
+  asel.onchange=function(){ if(this.value===''){ addr=null; refreshSel(); drawRoutes(); recalc(); renderMapInfo(); } else setAddress(+this.value); };
+
+  var wrap=document.getElementById('mapWrap');
+  wrap.addEventListener('wheel', function(e){
+    e.preventDefault();
+    setZoom(e.deltaY<0 ? 0.15 : -0.15);
+  }, {passive:false});
+  fitZoom();
+
+  var sel=document.getElementById('promoSelect');
+  Object.keys(PROMOS).forEach(function(k){
+    var o=document.createElement('option'); o.value=k; o.textContent=k+' — '+PROMOS[k].desc; sel.appendChild(o);
+  });
+  sel.onchange=function(){ document.getElementById('promoInput').value=this.value; if(this.value) applyPromo(); };
+  renderChips(); renderStoreTag(); drawMap(); renderMenu(); recalc();
+})();
+</script>
+</body>
+</html>
